@@ -145,6 +145,11 @@ function getUrlParams(){
   return{name,key};
 }
 
+function isBeforeChristmasEve(){
+  const now=new Date(),target=new Date(UNLOCK_DATE.year,UNLOCK_DATE.month-1,UNLOCK_DATE.day,0,0,0,0);
+  return now<target;
+}
+
 function renderBarcode(cardNo){
   const clean=(cardNo||'').trim();
   barcodeSvg.innerHTML='';
@@ -168,7 +173,16 @@ function normalizeRecipient(name){
   const n=(name||'').trim().toLowerCase();
   return (n==='lovisa'||n==='wilmer')?n:'';
 }
+function renderGrinch(){
+  unlockedPayload=null;
+  msgEl.classList.remove('reveal-pending');msgEl.classList.add('grinch-mode','reveal-ready');
+  letterWrap.hidden=true;letterWrap.classList.remove('open');
+  lockedView.hidden=true;
+  grinchView.hidden=false;
+  grinchView.innerHTML=`${GRINCH_SVG}<h2>NÄNÄ! INTE JUL ÄN!</h2><p>Du får inte öppna förrän på julafton!</p>`;
+}
 function renderLetter(payload){
+  if(isBeforeChristmasEve()){renderGrinch();return;}
   unlockedPayload=payload;
   msgEl.classList.remove('grinch-mode');
   lockedView.hidden=true;grinchView.hidden=true;letterWrap.hidden=false;
@@ -185,25 +199,25 @@ function renderLetter(payload){
     ?`Redo att dekryptera ${who}.enc med nyckeln.`
     :'Ange ett giltigt namn (Lovisa eller Wilmer) med .enc-fil i samma mapp.';
 }
-function openLetter(){letterWrap.classList.add('open');playRibbonPop();}
+function openLetter(){
+  if(isBeforeChristmasEve()){renderGrinch();return;}
+  letterWrap.classList.add('open');playRibbonPop();
+}
 envelopeEl.addEventListener('click',openLetter);
 envelopeEl.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openLetter();}});
 
 function renderLocked(reason){
+  if(isBeforeChristmasEve()){renderGrinch();return;}
   unlockedPayload=null;
   msgEl.classList.remove('grinch-mode','reveal-pending');msgEl.classList.add('reveal-ready');
   letterWrap.hidden=true;grinchView.hidden=true;lockedView.hidden=false;
   lockReasonEl.textContent=reason;
 }
-function renderGrinch(){
-  msgEl.classList.remove('reveal-pending');msgEl.classList.add('grinch-mode','reveal-ready');
-  letterWrap.hidden=true;lockedView.hidden=true;grinchView.hidden=false;
-  grinchView.innerHTML=`${GRINCH_SVG}<h2>NÄNÄ! INTE JUL ÄN!</h2><p>Öppna inte förrän på julafton!</p>`;
-}
 
 async function tryUnlock(key,nameParam){
   activeKey=(key||'').trim();
   activeRecipientKey=normalizeRecipient(nameParam);
+  if(isBeforeChristmasEve()){renderGrinch();return;}
   const cipher=(msgEl.dataset.cipher||'').trim();
 
   if(!activeKey){
@@ -242,6 +256,7 @@ async function loadEncryptedTokenFor(who){
 }
 
 openPdfBtn.addEventListener('click',async()=>{
+  if(isBeforeChristmasEve()){renderGrinch();return;}
   const who=activeRecipientKey||normalizeRecipient(unlockedPayload?.name);
   const key=activeKey||manualInput.value.trim();
   if(!who){pdfStatusEl.textContent='Inget giltigt namn (Lovisa/Wilmer) angivet.';return;}
@@ -274,11 +289,6 @@ openPdfBtn.addEventListener('click',async()=>{
 unlockBtn.addEventListener('click',()=>{const p=getUrlParams();tryUnlock(manualInput.value.trim(),p.name);});
 window.addEventListener('hashchange',()=>{const p=getUrlParams();tryUnlock(p.key,p.name);});
 {const p=getUrlParams();tryUnlock(p.key,p.name);}
-
-function isBeforeChristmasEve(){
-  const now=new Date(),target=new Date(UNLOCK_DATE.year,UNLOCK_DATE.month-1,UNLOCK_DATE.day,0,0,0,0);
-  return now<target;
-}
 
 let revealTimer=null;
 function playBioPostersThenReveal(){
@@ -329,8 +339,13 @@ function reset(withMagic=false){
     s.style.left=(i*100/count)+'%';s.style.width=(100/count+.35)+'%';s.dataset.i=i;
     s.style.backgroundPosition=`${-i*43}px 0`;paper.insertBefore(s,paper.firstChild);
   }
-  if(unlockedPayload)renderLetter(unlockedPayload);
-  status.textContent='Dra över paketet för att riva av remsorna.';
+  if(isBeforeChristmasEve()){
+    renderGrinch();
+    status.textContent='Du får inte öppna förrän på julafton!';
+  }else{
+    if(unlockedPayload)renderLetter(unlockedPayload);
+    status.textContent='Dra över paketet för att riva av remsorna.';
+  }
   if(withMagic){
     playMagicReset();magicVeil.classList.add('active');boxEl.classList.remove('recast');void boxEl.offsetWidth;boxEl.classList.add('recast');
     setTimeout(()=>magicVeil.classList.remove('active'),950);
@@ -341,7 +356,7 @@ function triggerGrinchIntercept(){
   paper.style.pointerEvents='none';paper.classList.add('opened');
   paper.querySelectorAll('.strip:not(.removed)').forEach(s=>{const dir=(Math.random()-.5)*2;s.style.setProperty('--dx',(dir*180)+'px');s.style.setProperty('--rot',(dir*60)+'deg');s.classList.add('removed');});
   renderGrinch();boxEl.classList.remove('shake','grinch-lunge');void boxEl.offsetWidth;boxEl.classList.add('grinch-lunge');
-  playGrinchSound();status.textContent='Nänä, inte jul än! Paketet trollas tillbaka om en liten stund...';
+  playGrinchSound();status.textContent='Nänä, du får inte öppna förrän på julafton! Paketet trollas tillbaka...';
   setTimeout(()=>reset(true),4200);
 }
 function tear(s,clientX=0,clientY=0){
@@ -353,8 +368,11 @@ function tear(s,clientX=0,clientY=0){
   playTearSound(0.75+Math.random()*0.4);
   const rect=paper.getBoundingClientRect();spawnFlakes(clientX-rect.left||rect.width/2,clientY-rect.top||rect.height/2,6);
   boxEl.classList.remove('shake');void boxEl.offsetWidth;boxEl.classList.add('shake');
-  if(removed>=count-2&&isBeforeChristmasEve()){triggerGrinchIntercept();return;}
-  if(removed===count){resetting=true;down=false;paper.style.pointerEvents='none';status.textContent='Biofilmerna virvlar upp ur paketet...';playBioPostersThenReveal();return;}
+  if(isBeforeChristmasEve()&&removed>=count-2){triggerGrinchIntercept();return;}
+  if(removed===count){
+    if(isBeforeChristmasEve()){triggerGrinchIntercept();return;}
+    resetting=true;down=false;paper.style.pointerEvents='none';status.textContent='Biofilmerna virvlar upp ur paketet...';playBioPostersThenReveal();return;
+  }
   status.textContent=`${removed} av ${count} remsor bortdragna.`;
 }
 function previewPeel(clientX){
